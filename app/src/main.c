@@ -7,51 +7,60 @@
 #include "BTN.h"
 #include "LED.h"
 
-#define SLEEP_MS 1
-
 int main(void) {
-  int counter = 0, bit0, bit1, bit2, bit3;
 
-  if (0 > BTN_init())
-    return 0;
-  if (0 > LED_init())
-    return 0;
+  int c1 = 0, c2 = 0, c3 = 0;
+
+  //pass = btn0 twice then btn2 once
+
+  if (0 > BTN_init()) {
+    return 0; }
+  if (0 > LED_init()) {
+    return 0; }
 
   while(1) {
+    k_msleep(100);
+
+    // locked stage
+    LED_set(LED0, LED_ON);
     if (BTN_check_clear_pressed(BTN0)) {
-      counter++;
-      if (counter >= 16) {
-        counter = 0;
+      c1++;
+    }
+    if (BTN_check_clear_pressed(BTN1)) {
+      c2++; 
+    }
+    if (BTN_check_clear_pressed(BTN2)) {
+      c3++;
+    }
+    if (BTN_check_clear_pressed(BTN3)) {      // password enter key
+      // waiting stage
+      LED_set(LED0, LED_OFF);
+
+      if (2 == c1 && 1 == c3)
+        printk("Correct!");
+
+      else {
+        printk("Incorrect!");
       }
-      bit0 = (counter % 2); 
-      bit1 = (counter / 2) % 2; 
-      bit2 = (counter / 4) % 2;
-      bit3 = (counter / 8) % 2;
 
-      if (bit0) {
-        LED_set(LED0, LED_ON); }
-      else {
-        LED_set(LED0, LED_OFF);
-        }
-      if (bit1) {
-        LED_set(LED1, LED_ON); }
-      else {
-        LED_set(LED1, LED_OFF);
-        }
-      if (bit2) { 
-        LED_set(LED2, LED_ON); }
-      else {
-        LED_set(LED2, LED_OFF);
-        }
-      if (bit3) {
-        LED_set(LED3, LED_ON); }
-      else {
-        LED_set(LED3, LED_OFF);
-        }
+      while (BTN_is_pressed(BTN3)) {
+        k_msleep(10);
+      }
 
+      while(1) {
+        if (BTN_check_clear_pressed(BTN3) || 
+          BTN_check_clear_pressed(BTN2) || 
+          BTN_check_clear_pressed(BTN1) || 
+          BTN_check_clear_pressed(BTN0)) {
+        c1 = c2 = c3 = 0;
+        break; 
+          }
+      k_msleep(10);
       }
     
-    k_msleep(SLEEP_MS);
+    
+    }
+
   }
   return 0;
 }
