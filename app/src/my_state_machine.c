@@ -1,6 +1,6 @@
 /**
  * @file my_state_machine.c
- * for l5 ex2 (based on state diagram)
+ * Password Creation/Implementation with SMF
  */
 
 #include <zephyr/smf.h>
@@ -11,196 +11,227 @@
 
 // FUNCTION PROTOTYPES
 // --------------------------------------------------------------------------
-static void s0_entry(void* o);
-static void s0_exit(void* o);
-static enum smf_state_result s0_run(void *o);
-static void s1_entry(void *o);
-static void s1_exit(void* o);
-static enum smf_state_result s1_run(void *o); 
-static void s2_entry(void* o);
-static void s2_exit(void* o);
-static enum smf_state_result s2_run(void *o);
-static void s3_entry(void* o);
-static void s3_exit(void* o);
-static enum smf_state_result s3_run(void *o);
-static void s4_entry(void* o);
-static void s4_exit(void* o);
-static enum smf_state_result s4_run(void *o);
-
+static void m0_entry(void* o);
+static enum smf_state_result m0_run(void *o);
+static void m1_entry(void *o);
+static enum smf_state_result m1_run(void *o); 
+static void m2_entry(void* o);
+static enum smf_state_result m2_run(void *o);
+static void m3_entry(void* o);
+static enum smf_state_result m3_run(void *o);
 // -------------------------------------------------------------------------
 
 // Typedefs
 // -------------------------------------------------------------------------
 enum led_state_machine_states {
-    S0_STATE,
-    S1_STATE,
-    S2_STATE,
-    S3_STATE,
-    S4_STATE
+    MODE_0, // Setup Window
+    MODE_1, // Set Password Stage
+    MODE_2, // Enter Password Stage
+    MODE_3, // Verify Password Stage
 };
 
 typedef struct {
     struct smf_ctx ctx;
-} led_state_object_t;
+    int password[10];
+    int attempt[10];
+    int pass_len, attempt_len, match, empty, elapsed;
+} lock_state_object_t;
 
 // -------------------------------------------------------------------------
 
 // Local Variables
 // -------------------------------------------------------------------------
-static const struct smf_state led_states[] = {
-    [S0_STATE] = SMF_CREATE_STATE(s0_entry, s0_run, s0_exit, NULL, NULL),
-    [S1_STATE] = SMF_CREATE_STATE(s1_entry, s1_run, s1_exit, NULL, NULL),
-    [S2_STATE] = SMF_CREATE_STATE(s2_entry, s2_run, s2_exit, NULL, NULL),
-    [S3_STATE] = SMF_CREATE_STATE(s3_entry, s3_run, s3_exit, NULL, NULL),
-    [S4_STATE] = SMF_CREATE_STATE(s4_entry, s4_run, s4_exit, NULL, NULL),
+static const struct smf_state modes[] = {
+    [MODE_0] = SMF_CREATE_STATE(m0_entry, m0_run, NULL, NULL, NULL),
+    [MODE_1] = SMF_CREATE_STATE(m1_entry, m1_run, NULL, NULL, NULL),
+    [MODE_2] = SMF_CREATE_STATE(m2_entry, m2_run, NULL, NULL, NULL),
+    [MODE_3] = SMF_CREATE_STATE(m3_entry, m3_run, NULL, NULL, NULL),
 };
 // -------------------------------------------------------------------------
 
 
-static led_state_object_t led_state_object;
+static lock_state_object_t lock_state_object;
 
 void state_machine_init() {
-    smf_set_initial(SMF_CTX(&led_state_object), &led_states[S0_STATE]);
+    smf_set_initial(SMF_CTX(&lock_state_object), &modes[MODE_0]);
 }
 
 int state_machine_run() {
-    return smf_run_state(SMF_CTX(&led_state_object));
+    return smf_run_state(SMF_CTX(&lock_state_object));
 }   
 
-// S0
-static void s0_entry(void* o) {
-    printk("Entering State 0\n");
+// Mode 0: Setup Window
+static void m0_entry(void* o) {
+    lock_state_object.pass_len = 0;
+    lock_state_object.attempt_len = 0;
+    lock_state_object.match = 1;
+    lock_state_object.elapsed = 0;
+    lock_state_object.empty = -1;
+
+    // Reset stored arrays
+    int j;
+    for (j = 0; j < 10; j++) {
+        lock_state_object.password[j] = lock_state_object.empty;
+        lock_state_object.attempt[j] = lock_state_object.empty;
+      }
+    LED_set(LED3, LED_ON);
     LED_set(LED0, LED_OFF);
     LED_set(LED1, LED_OFF);
     LED_set(LED2, LED_OFF);
-    LED_set(LED3, LED_OFF);
+
+    printk("\nPress BTN3 to set a new password\n");
 }
 
-static enum smf_state_result s0_run(void* o) {
-    if (BTN_check_clear_pressed(BTN0)) 
-        smf_set_state(SMF_CTX(&led_state_object), &led_states[S1_STATE]);
+static enum smf_state_result m0_run(void* o) {
+
+    if (BTN_check_clear_pressed(BTN3)) {
+        lock_state_object.elapsed = 0;
+        smf_set_state(SMF_CTX(&lock_state_object), &modes[MODE_1]);
+    }
+
+    // 10s Window To Initialize Password Setup
+    if (lock_state_object.elapsed > 10000) {
+        lock_state_object.elapsed = 0;
+        printk("TIMEOUT");
+        smf_set_state(SMF_CTX(&lock_state_object), &modes[MODE_0]);
+        }
+    
+    lock_state_object.elapsed++;
     
     return SMF_EVENT_HANDLED;
 }
 
-static void s0_exit(void* o){
-    printk("Exiting State 0\n");
+
+// Mode 1: Set Password
+static void m1_entry(void* o) {
+    printk("\nSet Password: ");
+    LED_set(LED3, LED_OFF);  
 }
 
-// S1
-static void s1_entry(void* o) {
-    printk("Entering State 1\n");
-    LED_set(LED0, LED_ON);
-}
+static enum smf_state_result m1_run(void* o) {
 
-static enum smf_state_result s1_run(void* o) {
-    static uint16_t s1_counter = 0;
+    // safety: max 10 digits
+    if (lock_state_object.pass_len >= 10) 
+        smf_set_state(SMF_CTX(&lock_state_object), &modes[MODE_2]);
 
-    if (s1_counter >= 250) {
+    if (BTN_check_clear_pressed(BTN0)) {
+        lock_state_object.password[lock_state_object.pass_len] = 0;
+        printk("0");
+        lock_state_object.pass_len++;
         LED_toggle(LED0);
-        s1_counter = 0;
-    }
-
-    if (BTN_check_clear_pressed(BTN3)) 
-        smf_set_state(SMF_CTX(&led_state_object), &led_states[S0_STATE]);
-    
-    if (BTN_check_clear_pressed(BTN2)) 
-        smf_set_state(SMF_CTX(&led_state_object), &led_states[S4_STATE]);
-
-    if (BTN_check_clear_pressed(BTN1)) 
-        smf_set_state(SMF_CTX(&led_state_object), &led_states[S2_STATE]);
-
-    s1_counter++;
-
-    return SMF_EVENT_HANDLED;
-}
-
-static void s1_exit(void* o){
-    printk("Exiting State 1\n");
-}
-
-// S2
-static void s2_entry(void* o) {
-    printk("Entering State 2\n");
-    LED_set(LED0, LED_ON);
-    LED_set(LED2, LED_ON);
-    LED_set(LED1, LED_OFF);
-    LED_set(LED3, LED_OFF);
-}
-
-static enum smf_state_result s2_run(void *o) {
-    static uint16_t s2_counter = 0;
-
-    if (BTN_check_clear_pressed(BTN3)) 
-        smf_set_state(SMF_CTX(&led_state_object), &led_states[S0_STATE]);
-    
-    if (s2_counter >= 1000) {
-        s2_counter = 0;
-        smf_set_state(SMF_CTX(&led_state_object), &led_states[S3_STATE]);
-    }
-    s2_counter++;
-
-    return SMF_EVENT_HANDLED;
-}
-
-static void s2_exit(void* o){
-    printk("Exiting State 2\n");
-}
-
-// S3
-static void s3_entry(void* o) {
-    printk("Entering State 3\n");
-    LED_set(LED0, LED_OFF);
-    LED_set(LED2, LED_OFF);
-    LED_set(LED1, LED_ON);
-    LED_set(LED3, LED_ON);
-}
-
-static enum smf_state_result s3_run(void *o) {
-    static uint16_t s3_counter = 0;
-
-    if (BTN_check_clear_pressed(BTN3)) 
-        smf_set_state(SMF_CTX(&led_state_object), &led_states[S0_STATE]);
-
-    if (s3_counter >= 2000) {
-        s3_counter = 0;
-        smf_set_state(SMF_CTX(&led_state_object), &led_states[S2_STATE]);
-    }
-    s3_counter++;
-    return SMF_EVENT_HANDLED;
-}
-
-static void s3_exit(void* o){
-    printk("Exiting State 3\n");
-}
-
-// S4
-static void s4_entry(void* o) {
-    printk("Entering State 4\n");
-    LED_set(LED0, LED_ON);
-    LED_set(LED2, LED_ON);
-    LED_set(LED1, LED_ON);
-    LED_set(LED3, LED_ON);
-}
-
-static enum smf_state_result s4_run(void *o) {
-    static uint16_t s4_counter = 0;
-
-    if (s4_counter >= 63) {
+        k_msleep(150);
         LED_toggle(LED0);
+      } 
+    else if (BTN_check_clear_pressed(BTN1)) {
+        lock_state_object.password[lock_state_object.pass_len] = 1;
+        printk("1");
+        lock_state_object.pass_len++;
         LED_toggle(LED1);
+        k_msleep(150);
+        LED_toggle(LED1);
+    } 
+    else if (BTN_check_clear_pressed(BTN2)) {
+        lock_state_object.password[lock_state_object.pass_len] = 2;
+        printk("2");
+        lock_state_object.pass_len++;
         LED_toggle(LED2);
-        LED_toggle(LED3);
-        s4_counter = 0;
+        k_msleep(150);
+        LED_toggle(LED2);
+    } 
+    else if (BTN_check_clear_pressed(BTN3)) {
+        // finish password entry
+        smf_set_state(SMF_CTX(&lock_state_object), &modes[MODE_2]);
     }
-    if (BTN_check_clear_pressed(BTN3)) 
-        smf_set_state(SMF_CTX(&led_state_object), &led_states[S0_STATE]);
 
-    s4_counter++;
     return SMF_EVENT_HANDLED;
 }
 
-static void s4_exit(void* o){
-    printk("Exiting State 4\n");
+
+// Mode 2: Enter Password
+static void m2_entry(void* o) {
+    printk("\nEnter Password: ");
+    LED_set(LED0, LED_ON);
+}
+
+static enum smf_state_result m2_run(void *o) {
+
+    // safety: max 10 digits
+    if (lock_state_object.attempt_len >= 10) {
+        smf_set_state(SMF_CTX(&lock_state_object), &modes[MODE_3]);
+    }
+
+    if (BTN_check_clear_pressed(BTN0)) {
+        lock_state_object.attempt[lock_state_object.attempt_len] = 0;
+        printk("0");
+        lock_state_object.attempt_len++;
+        LED_toggle(LED0);
+        k_msleep(150);
+        LED_toggle(LED0);
+    } 
+    else if (BTN_check_clear_pressed(BTN1)) {
+        lock_state_object.attempt[lock_state_object.attempt_len] = 1;
+        printk("1");
+        lock_state_object.attempt_len++;
+        LED_toggle(LED1);
+        k_msleep(150);
+        LED_toggle(LED1);
+    } 
+    else if (BTN_check_clear_pressed(BTN2)) {
+        lock_state_object.attempt[lock_state_object.attempt_len] = 2;
+        printk("2");
+        lock_state_object.attempt_len++;
+        LED_toggle(LED2);
+        k_msleep(150);
+        LED_toggle(LED2);
+    } 
+    else if (BTN_check_clear_pressed(BTN3)) {
+        // finish password attempt entry
+        smf_set_state(SMF_CTX(&lock_state_object), &modes[MODE_3]);
+    }
+    
+    return SMF_EVENT_HANDLED;
+
+}
+
+
+// Mode 3: Verify Password
+static void m3_entry(void* o) {
+    LED_set(LED0, LED_OFF);
+
+    int j;
+
+    if (lock_state_object.attempt_len != lock_state_object.pass_len) {
+        lock_state_object.match = 0;
+    } 
+
+    else {
+        for (j = 0; j < lock_state_object.pass_len; j++) {
+            if (lock_state_object.password[j] != lock_state_object.attempt[j]) {
+                lock_state_object.match = 0;
+                break;
+            }
+        }
+    }
+
+    if (lock_state_object.match) 
+        printk("\nCorrect!\n");
+    else       
+        printk("\nIncorrect!\n");
+
+    // wait for any button press to restart cycle
+    printk("\nPress any button to continue\n");
+}
+// for restarting cycle
+static enum smf_state_result m3_run(void *o) {
+  
+    if (BTN_check_clear_pressed(BTN3) ||
+        BTN_check_clear_pressed(BTN2) ||
+        BTN_check_clear_pressed(BTN1) ||
+        BTN_check_clear_pressed(BTN0)) 
+    {
+            smf_set_state(SMF_CTX(&lock_state_object), &modes[MODE_0]);
+    }
+
+    return SMF_EVENT_HANDLED;
 }
 
