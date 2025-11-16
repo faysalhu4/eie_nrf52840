@@ -24,6 +24,8 @@ static enum smf_state_result finalize_run(void *o);
 
 static void standby_entry(void *o);
 static enum smf_state_result standby_run(void *o);
+
+static char binary_to_ascii(int binary[8]); 
 // ----------------------------------------------------
 
 
@@ -38,11 +40,12 @@ enum states {
 
 typedef struct {
     struct smf_ctx ctx;
-    int elapsed1;
-    int sby_counter;
-    int sby_prev_state;
-    int duty_cycle;
-    int duty_cycle_status;
+    int elapsed1, elapsed2, elapsed3;
+    int sby_counter, sby_prev_state;
+    int duty_cycle, duty_cycle_status;
+    int binary[8];
+    int char_counter, string_counter;
+    char string[24];
 
 } state_object_t; 
 // ----------------------------------------------------
@@ -61,11 +64,25 @@ static const struct smf_state modes[] = {
 static state_object_t state_object; 
 
 void state_machine_init() {
+    state_object.string_counter = 0;
     smf_set_initial_(SMF_CTX(&state_object), &modes[STATE_ENTER_CHAR]); 
 }
 
 int state_machine_run() {
     return smf_run_state(SMF_CTX(&state_object));
+}
+
+static char binary_to_ascii(int binary[8])
+{
+    int decimal = 0;
+    int weights[8] = {128, 64, 32, 16, 8, 4, 2, 1};
+
+    for (int i = 0; i < 8; i++) 
+        if (binary[i] == 1) {
+            decimal += weights[i];
+        }
+
+    return (char)decimal;
 }
 
 
@@ -76,6 +93,9 @@ static void enter_char_entry(void *o)
     LED_set(LED2, LED_ON);
     state_object.elapsed1 = 0;
     state_object.sby_counter = 0;
+    state_object.char_counter = 0;
+
+    printk("\nENTER CHAR: ");
 }
 
 static enum smf_state_result enter_char_run(void *o) 
@@ -88,8 +108,8 @@ static enum smf_state_result enter_char_run(void *o)
     }
 
     // Standby detection
-    if (BTN_check_pressed(BTN0) && BTN_check_pressed (BTN1))
-        state_object.sby_counter++;
+    if (BTN_check_pressed(BTN0) && BTN_check_pressed (BTN1)) {
+        state_object.sby_counter++; }
     else {
         state_object.sby_counter = 0; }
 
@@ -99,6 +119,44 @@ static enum smf_state_result enter_char_run(void *o)
         smf_set_state(SMF_CTX(&state_object), &modes[STATE_STANDBY]);
     }
 
+    if (BTN_check_clear_pressed(BTN0) && state_object.char_counter < 8) 
+    {
+        state_object.binary[state_object.char_counter] = 0;
+        printk("0");
+        state_object.char_counter++;
+        LED_toggle(LED0);
+        k_msleep(175);
+        LED_toggle(LED0);
+    }
+
+    if (BTN_check_clear_pressed(BTN1) && state_object.char_counter < 8) 
+    {
+        state_object.binary[state_object.char_counter] = 1;
+        printk("1");
+        state_object.char_counter++;
+        LED_toggle(LED1);
+        k_msleep(175);
+        LED_toggle(LED1);
+    }
+
+    if (BTN_check_clear_pressed(BTN2)) 
+    {
+        for (int i = 0; i < 8; i++) {
+            state_object.binary[i] = 0; 
+        }
+    }
+
+    if (BTN_check_clear_pressed(BTN3) && state_object.char_counter == 8) 
+    {
+        char ascii = binary_to_ascii(state_object.binary);
+        state_object.string[state_object.string_counter] = ascii;
+        state_object.string_counter++;
+        for (int i = 0; i < 8; i++) {
+            state_object.binary[i] = 0; 
+        }
+        state_object.char_counter = 0;
+        smf_set_state(SMF_CTX(&state_object), &modes[STATE_BUILD_STRING]);
+    }
 
     state_object.elapsed1++;
     return SMF_EVENT_HANDLED;
@@ -109,13 +167,18 @@ static enum smf_state_result enter_char_run(void *o)
 
 static void build_string_entry(void *o)
 {
-
+    LED_set(LED2, LED_ON);
+    state_object.elapsed2 = 0;
 
 }
 
 static enum smf_state_result build_string_run(void *o)
 {
-
+    // Blink rate 4 Hz
+    if (state_object.elapsed2 > 125) {
+        state_object.elapsed2 = 0;
+        LED_toggle(LED2);
+    }
 
     // Standby detection
     if (BTN_check_pressed(BTN0) && BTN_check_pressed (BTN1))
@@ -129,6 +192,8 @@ static enum smf_state_result build_string_run(void *o)
         smf_set_state(SMF_CTX(&state_object), &modes[STATE_STANDBY]);
     }
 
+    state_object.elapsed2++;
+
     return SMF_EVENT_HANDLED;
 }
 
@@ -137,12 +202,18 @@ static enum smf_state_result build_string_run(void *o)
 
 static void finalize_entry(void *o){
 
+    LED_set(LED2, LED_ON);
+    state_object.elapsed3 = 0;
 
 }
 
 static enum smf_state_result finalize_run(void *o)
 {
-
+    // Blink rate 16 Hz
+    if (state_object.elapsed3 > 31) {
+        state_object.elapsed3 = 0;
+        LED_toggle(LED2);
+    }
 
     // Standby detection
     if (BTN_check_pressed(BTN0) && BTN_check_pressed (BTN1))
@@ -155,6 +226,8 @@ static enum smf_state_result finalize_run(void *o)
         state_object.sby_prev_state = STATE_FINALIZE;
         smf_set_state(SMF_CTX(&state_object), &modes[STATE_STANDBY]);
     }
+
+    state_object.elapsed3++;
 
     return SMF_EVENT_HANDLED;
 }
@@ -174,7 +247,7 @@ static void standby_entry(void *o)
 }
 
 static enum smf_state_result standby_run(void *o){
-    
+
     // return to previous state
     if (BTN_check_clear_pressed(BTN0) || 
         BTN_check_clear_pressed(BTN1) || 
@@ -202,5 +275,6 @@ static enum smf_state_result standby_run(void *o){
     else {
         state_object.duty_cycle++;
     }
+
     return SMF_EVENT_HANDLED;
 }   
