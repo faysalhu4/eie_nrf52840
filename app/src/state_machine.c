@@ -45,7 +45,7 @@ typedef struct {
     int duty_cycle, duty_cycle_status;
     int binary[8];
     int char_counter, string_counter;
-    char string[24];
+    char string[25];
 
 } state_object_t; 
 // ----------------------------------------------------
@@ -65,7 +65,12 @@ static state_object_t state_object;
 
 void state_machine_init() {
     state_object.string_counter = 0;
-    smf_set_initial_(SMF_CTX(&state_object), &modes[STATE_ENTER_CHAR]); 
+    k_msleep(3000);
+    printk("\n*8-Bit Binary To ASCII Converter*\n");
+    printk("24 character limit\n");
+    printk("\nTo Delete Current Bits Press: (BTN 3)");
+    printk("\nTo Save Current Bits Press: (BTN 4)");
+    smf_set_initial(SMF_CTX(&state_object), &modes[STATE_ENTER_CHAR]); 
 }
 
 int state_machine_run() {
@@ -91,10 +96,13 @@ static char binary_to_ascii(int binary[8])
 static void enter_char_entry(void *o) 
 {
     LED_set(LED2, LED_ON);
+    LED_set(LED1, LED_OFF);
+    LED_set(LED3, LED_OFF);
+    LED_set(LED0, LED_OFF);
+
     state_object.elapsed1 = 0;
     state_object.sby_counter = 0;
     state_object.char_counter = 0;
-
     printk("\nENTER CHAR: ");
 }
 
@@ -108,8 +116,9 @@ static enum smf_state_result enter_char_run(void *o)
     }
 
     // Standby detection
-    if (BTN_check_pressed(BTN0) && BTN_check_pressed (BTN1)) {
-        state_object.sby_counter++; }
+    if (BTN_is_pressed(BTN0) && BTN_is_pressed(BTN1)) {
+        state_object.sby_counter++; 
+    }
     else {
         state_object.sby_counter = 0; }
 
@@ -141,20 +150,25 @@ static enum smf_state_result enter_char_run(void *o)
 
     if (BTN_check_clear_pressed(BTN2)) 
     {
-        for (int i = 0; i < 8; i++) {
-            state_object.binary[i] = 0; 
-        }
-    }
-
-    if (BTN_check_clear_pressed(BTN3) && state_object.char_counter == 8) 
-    {
-        char ascii = binary_to_ascii(state_object.binary);
-        state_object.string[state_object.string_counter] = ascii;
-        state_object.string_counter++;
+        printk("\n\n*Bits Deleted*");
+        printk("\n\nENTER CHAR: ");
         for (int i = 0; i < 8; i++) {
             state_object.binary[i] = 0; 
         }
         state_object.char_counter = 0;
+    }
+
+    if (BTN_check_clear_pressed(BTN3) && state_object.char_counter == 8 && state_object.string_counter < 24) 
+    {
+        char ascii = binary_to_ascii(state_object.binary);
+        state_object.string[state_object.string_counter] = ascii;
+        for (int i = 0; i < 8; i++) {
+            state_object.binary[i] = 0; 
+        }
+        state_object.string[state_object.string_counter + 1] = '\0';
+        state_object.char_counter = 0;
+        state_object.string_counter++;
+        printk("\n\n*Saved Character*\n");
         smf_set_state(SMF_CTX(&state_object), &modes[STATE_BUILD_STRING]);
     }
 
@@ -166,10 +180,16 @@ static enum smf_state_result enter_char_run(void *o)
 // Mode 2: BUILD STRING
 
 static void build_string_entry(void *o)
-{
+{   
     LED_set(LED2, LED_ON);
-    state_object.elapsed2 = 0;
+    LED_set(LED1, LED_OFF);
+    LED_set(LED3, LED_OFF);
+    LED_set(LED0, LED_OFF);
 
+    state_object.elapsed2 = 0;
+    printk("\nTo Enter Another Character Press: (BTN 1 or BTN 2)\n");
+    printk("To Delete The Current String: '%s' Press: (BTN 3)", state_object.string);
+    printk("\nTo Save The Current String: '%s' Press: (BTN 4)", state_object.string);
 }
 
 static enum smf_state_result build_string_run(void *o)
@@ -181,16 +201,40 @@ static enum smf_state_result build_string_run(void *o)
     }
 
     // Standby detection
-    if (BTN_check_pressed(BTN0) && BTN_check_pressed (BTN1))
-        state_object.sby_counter++;
+    if (BTN_is_pressed(BTN0) && BTN_is_pressed(BTN1)) 
+    {
+        state_object.sby_counter++; 
+    }
     else {
         state_object.sby_counter = 0; }
 
-    if (3000 <= state_object.sby_counter) {
+    if (3000 <= state_object.sby_counter) 
+    {
         state_object.sby_counter = 0;
-        state_object.sby_prev_state = STATE_BUILD_STRING;
+        state_object.sby_prev_state = STATE_ENTER_CHAR;
         smf_set_state(SMF_CTX(&state_object), &modes[STATE_STANDBY]);
     }
+
+
+    if (BTN_check_clear_pressed(BTN0) || BTN_check_clear_pressed(BTN1)) 
+    {
+        smf_set_state(SMF_CTX(&state_object), &modes[STATE_ENTER_CHAR]);
+    }
+    
+    if (BTN_check_clear_pressed(BTN2)) 
+    {
+        for (int i = 0; i < 25; i++) {
+            state_object.string[i] = '\0';
+        }
+        state_object.string_counter = 0;
+        printk("\n\n*Deleted String*\n");
+        smf_set_state(SMF_CTX(&state_object), &modes[STATE_ENTER_CHAR]);
+    }
+
+    if (BTN_check_clear_pressed(BTN3)) {
+        printk("\n\n*Saved String*\n");
+        smf_set_state(SMF_CTX(&state_object), &modes[STATE_FINALIZE]);
+    } 
 
     state_object.elapsed2++;
 
@@ -203,8 +247,13 @@ static enum smf_state_result build_string_run(void *o)
 static void finalize_entry(void *o){
 
     LED_set(LED2, LED_ON);
-    state_object.elapsed3 = 0;
+    LED_set(LED0, LED_OFF);
+    LED_set(LED3, LED_OFF);
+    LED_set(LED1, LED_OFF);
 
+    state_object.elapsed3 = 0;
+    printk("\nTo Delete The String: '%s' Press: (BTN 3)", state_object.string);
+    printk("\nTo FInalize The String: '%s' Press: (BTN 4)", state_object.string);
 }
 
 static enum smf_state_result finalize_run(void *o)
@@ -216,19 +265,44 @@ static enum smf_state_result finalize_run(void *o)
     }
 
     // Standby detection
-    if (BTN_check_pressed(BTN0) && BTN_check_pressed (BTN1))
-        state_object.sby_counter++;
+    if (BTN_is_pressed(BTN0) && BTN_is_pressed(BTN1)) 
+    {
+        state_object.sby_counter++; 
+    }
+
     else {
         state_object.sby_counter = 0; }
 
-    if (3000 <= state_object.sby_counter) {
+    if (3000 <= state_object.sby_counter) 
+    {
         state_object.sby_counter = 0;
-        state_object.sby_prev_state = STATE_FINALIZE;
+        state_object.sby_prev_state = STATE_ENTER_CHAR;
         smf_set_state(SMF_CTX(&state_object), &modes[STATE_STANDBY]);
     }
 
-    state_object.elapsed3++;
 
+    if (BTN_check_clear_pressed(BTN2)) 
+    {
+        for (int i = 0; i < 25; i++) {
+            state_object.string[i] = '\0';
+        }
+        state_object.string_counter = 0;
+        printk("\n*Deleted String");
+        smf_set_state(SMF_CTX(&state_object), &modes[STATE_ENTER_CHAR]);
+    }
+
+    if (BTN_check_clear_pressed(BTN3)) 
+    {
+        printk("\n*FINALIZED STRING*: %s\n", state_object.string);
+        for (int i = 0; i < 25; i++) {
+            state_object.string[i] = '\0';
+        }
+        state_object.string_counter = 0;
+        smf_set_state(SMF_CTX(&state_object), &modes[STATE_ENTER_CHAR]);
+
+    }
+
+    state_object.elapsed3++;
     return SMF_EVENT_HANDLED;
 }
 
@@ -236,7 +310,8 @@ static enum smf_state_result finalize_run(void *o)
 // MODE 4: STANDBY 
 
 static void standby_entry(void *o)
-{
+{   
+    printk("\n\n *STANDBY* \n");
     state_object.duty_cycle = 0;
     state_object.duty_cycle_status = 0;
 
@@ -255,6 +330,7 @@ static enum smf_state_result standby_run(void *o){
         BTN_check_clear_pressed(BTN3))
         {
             smf_set_state(SMF_CTX(&state_object), &modes[state_object.sby_prev_state]);
+            return SMF_EVENT_HANDLED;
         }
 
     if (state_object.duty_cycle == 10000) {
