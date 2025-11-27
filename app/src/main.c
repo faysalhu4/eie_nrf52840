@@ -18,6 +18,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/settings/settings.h>
 #include <zephyr/sys/printk.h>
+#include <LED.h>
 
 /* MACROS --------------------------------------------------------------------------------------- */
 
@@ -94,6 +95,13 @@ static ssize_t ble_custom_service_write(struct bt_conn* conn, const struct bt_ga
                                         uint8_t flags) {
   uint8_t* value = attr->user_data;
 
+  //
+  uint8_t check_on = 1;
+  uint8_t check_off = 1;
+  char on[7] = "LED ON";
+  char off[8] = "LED OFF";
+  //
+
   if (offset + len > BLE_CUSTOM_CHARACTERISTIC_MAX_DATA_LENGTH) {
     printk("[BLE] ble_custom_service_write: Bad offset %d\n", offset + len);
     return BT_GATT_ERR(BT_ATT_ERR_INVALID_OFFSET);
@@ -106,6 +114,31 @@ static ssize_t ble_custom_service_write(struct bt_conn* conn, const struct bt_ga
   for (uint16_t i = 0; i < len; i++) {
     printk("%s %02X '%c'", i == 0 ? "" : ",", value[offset + i], value[offset + i]);
   }
+
+  // 
+  for (uint16_t j = 0; j < 6; j++){
+    if (value[offset + j] != on[j]) {
+      check_on = 0;
+      break;
+    }
+  }
+  for (uint16_t k = 0; k < 7; k++) {
+    if (value[offset + k] != off[k]) {
+      check_off = 0;
+      break;
+    }
+  }
+
+  if (check_on)
+  {
+    LED_set(LED0, LED_ON);
+  }
+  else if (check_off)
+  {
+    LED_set(LED0, LED_OFF);
+  }
+  //
+
   printk("\n");
 
   return len;
@@ -120,6 +153,13 @@ static void ble_custom_service_notify() {
 /* MAIN ----------------------------------------------------------------------------------------- */
 
 int main(void) {
+
+  //
+  if (0 > LED_init()){
+    return 0;
+  }
+  //
+  
   int err = bt_enable(NULL);
   if (err) {
     printk("Bluetooth init failed (err %d)\n", err);
