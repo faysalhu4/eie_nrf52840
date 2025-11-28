@@ -19,6 +19,7 @@
 #include <zephyr/settings/settings.h>
 #include <zephyr/sys/printk.h>
 #include <LED.h>
+#include <BTN.h>
 
 /* MACROS --------------------------------------------------------------------------------------- */
 
@@ -28,6 +29,10 @@
   BT_UUID_128_ENCODE(0x12345678, 0x1234, 0x5678, 0x1234, 0x56789abcdef2)
 
 #define BLE_CUSTOM_CHARACTERISTIC_MAX_DATA_LENGTH 20
+
+// 
+#define SW0_NODE DT_ALIAS(sw0)
+//
 
 /* PROTOTYPES ----------------------------------------------------------------------------------- */
 
@@ -54,6 +59,12 @@ static const struct bt_data ble_scan_response_data[] = {
 
 static uint8_t ble_custom_characteristic_user_data[BLE_CUSTOM_CHARACTERISTIC_MAX_DATA_LENGTH + 1] =
     {'E', 'i', 'E'};
+
+  // 
+static int direction = 1;
+static const struct gpio_dt_spec button = GPIO_DT_SPEC_GET(SW0_NODE, gpios);
+static struct gpio_callback button_isr_data;
+  //
 
 /* BLE SERVICE SETUP ---------------------------------------------------------------------------- */
 
@@ -147,19 +158,43 @@ static ssize_t ble_custom_service_write(struct bt_conn* conn, const struct bt_ga
 static void ble_custom_service_notify() {
   static uint32_t counter = 0;
   bt_gatt_notify(NULL, &ble_custom_service.attrs[2], &counter, sizeof(counter));
-  counter++;
+  counter += direction;
 }
 
+
+// 
+void button_isr(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
+{
+  direction = -direction;
+}
+//
 /* MAIN ----------------------------------------------------------------------------------------- */
 
 int main(void) {
 
   //
+  int ret;
   if (0 > LED_init()){
     return 0;
   }
+  if (0 > BTN_init()) {
+    return 0;
+  }
+  if (!gpio_is_ready_dt(&button)) {
+    return 0;
+  }
+  ret = gpio_pin_configure_dt(&button, GPIO_INPUT);
+  if (0 > ret) {
+    return 0;
+  }
+  ret = gpio_pin_interrupt_configure_dt(&button, GPIO_INT_EDGE_TO_ACTIVE);
+  if (0 > ret) {
+    return 0;
+  }
+  gpio_init_callback(&button_isr_data, button_isr, BIT(button.pin));
+  gpio_add_callback(button.port, &button_isr_data);
   //
-  
+
   int err = bt_enable(NULL);
   if (err) {
     printk("Bluetooth init failed (err %d)\n", err);
