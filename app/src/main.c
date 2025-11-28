@@ -64,6 +64,7 @@ static uint8_t ble_custom_characteristic_user_data[BLE_CUSTOM_CHARACTERISTIC_MAX
 static int direction = 1;
 static const struct gpio_dt_spec button = GPIO_DT_SPEC_GET(SW0_NODE, gpios);
 static struct gpio_callback button_isr_data;
+int led_status;
   //
 
 /* BLE SERVICE SETUP ---------------------------------------------------------------------------- */
@@ -95,10 +96,21 @@ static ssize_t ble_custom_service_read(struct bt_conn* conn, const struct bt_gat
                                        void* buf, uint16_t len, uint16_t offset) {
   // Send the data that is stored in the characteristic ("EiE" by default, can change if written to)
   // by fetching it directly from the characteristic object
-  const char* data_to_send_to_connected_device = attr->user_data;
 
-  return bt_gatt_attr_read(conn, attr, buf, len, offset, data_to_send_to_connected_device,
-                           strlen(data_to_send_to_connected_device));
+  //
+  const char* output;
+  if (led_status) {
+    output = "ON";
+  }
+  else {
+    output = "OFF";
+  }
+  //
+
+  //  const char* data_to_send_to_connected_device = attr->user_data;
+
+  return bt_gatt_attr_read(conn, attr, buf, len, offset, output,
+                           strlen(output));
 }
 
 static ssize_t ble_custom_service_write(struct bt_conn* conn, const struct bt_gatt_attr* attr,
@@ -143,10 +155,12 @@ static ssize_t ble_custom_service_write(struct bt_conn* conn, const struct bt_ga
   if (check_on)
   {
     LED_set(LED0, LED_ON);
+    led_status = 1;
   }
   else if (check_off)
   {
     LED_set(LED0, LED_OFF);
+    led_status = 0;
   }
   //
 
