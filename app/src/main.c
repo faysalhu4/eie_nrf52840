@@ -38,6 +38,10 @@
   BT_UUID_128_ENCODE(0x12345678, 0x1234, 0x5678, 0x1234, 0x56789abcdef2)
 
 
+#define BLE_CUSTOM_CHARACTERISTIC2_UUID \
+  BT_UUID_128_ENCODE(0x12345678, 0x1234, 0x5678, 0x1234, 0x56789abcdef4)
+
+
 /* VARIABLES */
 
 static const struct bt_data ble_advertising_data[] = {
@@ -48,6 +52,9 @@ static const struct bt_data ble_advertising_data[] = {
 static const struct bt_uuid_128 ble_custom_service_uuid = BT_UUID_INIT_128(BLE_CUSTOM_SERVICE_UUID);
 static const struct bt_uuid_128 ble_custom_characteristic_uuid = BT_UUID_INIT_128(BLE_CUSTOM_CHARACTERISTIC_UUID);
 
+static const struct bt_uuid_128 ble_custom_characteristic2_uuid = BT_UUID_INIT_128(BLE_CUSTOM_CHARACTERISTIC2_UUID);
+
+static uint8_t ble_custom_characteristic2_user_data[20] = {};
 static uint8_t ble_custom_characteristic_user_data[20] = {}; 
 
 /* FUNCTIONS */
@@ -90,6 +97,14 @@ BT_GATT_SERVICE_DEFINE(
         ble_custom_characteristic_user_data    // Initial data stored in this characteristic
         ),
 
+    BT_GATT_CHARACTERISTIC(
+      &ble_custom_characteristic2_uuid.uuid,
+      BT_GATT_CHRC_READ| BT_GATT_CHRC_WRITE,  
+      BT_GATT_PERM_READ | BT_GATT_PERM_WRITE,  
+      ble_custom_characteristic_read_cb,     
+      ble_custom_characteristic_write_cb,    
+      ble_custom_characteristic2_user_data
+    )
 );
 
 /* MAIN */
