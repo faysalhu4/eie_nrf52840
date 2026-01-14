@@ -54,8 +54,8 @@ static const struct bt_uuid_128 ble_custom_characteristic_uuid = BT_UUID_INIT_12
 
 static const struct bt_uuid_128 ble_custom_characteristic2_uuid = BT_UUID_INIT_128(BLE_CUSTOM_CHARACTERISTIC2_UUID);
 
-static uint8_t ble_custom_characteristic2_user_data[20] = {};
-static uint8_t ble_custom_characteristic_user_data[20] = {}; 
+static uint8_t ble_custom_characteristic_shared_data[20] = {};
+
 
 /* FUNCTIONS */
 
@@ -89,21 +89,21 @@ BT_GATT_SERVICE_DEFINE(
     BT_GATT_PRIMARY_SERVICE(&ble_custom_service_uuid),  // Setting the service UUID
 
     BT_GATT_CHARACTERISTIC(
-        &ble_custom_characteristic_uuid.uuid,  // Setting the characteristic UUID
-        BT_GATT_CHRC_READ| BT_GATT_CHRC_WRITE,  // Possible operations
-        BT_GATT_PERM_READ | BT_GATT_PERM_WRITE,  // Permissions that connecting devices have
-        ble_custom_characteristic_read_cb,     // Callback for when this characteristic is read from
-        ble_custom_characteristic_write_cb,    // Callback for when this characteristic is written to
-        ble_custom_characteristic_user_data    // Initial data stored in this characteristic
-        ),
+      &ble_custom_characteristic_uuid.uuid,  // Setting the characteristic UUID
+      BT_GATT_CHRC_READ,  // Possible operations
+      BT_GATT_PERM_READ,  // Permissions that connecting devices have
+      ble_custom_characteristic_read_cb,     // Callback for when this characteristic is read from
+      NULL,                                   // No write callback
+      ble_custom_characteristic_shared_data    // Initial data stored in this characteristic
+      ),
 
     BT_GATT_CHARACTERISTIC(
       &ble_custom_characteristic2_uuid.uuid,
-      BT_GATT_CHRC_READ| BT_GATT_CHRC_WRITE,  
-      BT_GATT_PERM_READ | BT_GATT_PERM_WRITE,  
-      ble_custom_characteristic_read_cb,     
+      BT_GATT_CHRC_WRITE,  
+      BT_GATT_PERM_WRITE,  
+      NULL,                                  // No read callback
       ble_custom_characteristic_write_cb,    
-      ble_custom_characteristic2_user_data
+      ble_custom_characteristic_shared_data 
     )
 );
 
