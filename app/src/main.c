@@ -26,7 +26,7 @@
 
 /* MACROS */
 
-#define SLEEP_MS 1
+#define SLEEP_MS 500
 
 #define BLE_CUSTOM_CHARACTERISTIC_MAX_DATA_LENGTH 20
 
@@ -59,6 +59,7 @@ static uint8_t ble_custom_characteristic_shared_data[20] = {};
 
 /* FUNCTIONS */
 
+
 static ssize_t ble_custom_characteristic_read_cb(struct bt_conn* conn, const struct bt_gatt_attr* attr, 
 void* buf, uint16_t len, uint16_t offset) 
 {
@@ -82,6 +83,7 @@ static ssize_t ble_custom_characteristic_write_cb(struct bt_conn* conn, const st
   return len;
 }
 
+
 /* BLE SERVICE SETUP*/
 
 BT_GATT_SERVICE_DEFINE(
@@ -90,12 +92,17 @@ BT_GATT_SERVICE_DEFINE(
 
     BT_GATT_CHARACTERISTIC(
       &ble_custom_characteristic_uuid.uuid,  // Setting the characteristic UUID
-      BT_GATT_CHRC_READ,  // Possible operations
+      BT_GATT_CHRC_READ | BT_GATT_CHRC_NOTIFY,  // Possible operations
       BT_GATT_PERM_READ,  // Permissions that connecting devices have
       ble_custom_characteristic_read_cb,     // Callback for when this characteristic is read from
       NULL,                                   // No write callback
       ble_custom_characteristic_shared_data    // Initial data stored in this characteristic
       ),
+    
+    BT_GATT_CCC(
+      NULL,
+      BT_GATT_PERM_READ | BT_GATT_PERM_WRITE
+    ),
 
     BT_GATT_CHARACTERISTIC(
       &ble_custom_characteristic2_uuid.uuid,
@@ -106,6 +113,10 @@ BT_GATT_SERVICE_DEFINE(
       ble_custom_characteristic_shared_data 
     )
 );
+
+static void ble_custom_service_notify() {
+  bt_gatt_notify(NULL, &ble_custom_service.attrs[2], ble_custom_characteristic_shared_data, 20);
+}
 
 /* MAIN */
 
@@ -134,6 +145,7 @@ int main(void) {
 
   while(1) {
     k_msleep(SLEEP_MS);
+    ble_custom_service_notify();
   }
 	return 0;
 }
